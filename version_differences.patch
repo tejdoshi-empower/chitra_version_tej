@@ -1,0 +1,1397 @@
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/App.tsx" ./App.tsx
+--- "/home/tej/Downloads/chitra backup version/App.tsx"	2026-02-23 04:55:34.000000000 +0530
++++ ./App.tsx	2026-02-20 16:34:27.849571638 +0530
+@@ -10,6 +10,7 @@
+ import * as pdfjsLib from 'pdfjs-dist';
+ import * as JSZip from 'jszip';
+ import ImagePreviewModal from './components/ImagePreviewModal';
++import { RefreshIcon } from './components/icons';
+ 
+ // Setup for pdf.js worker
+ pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs`;
+@@ -35,76 +36,74 @@
+ };
+ 
+ const readFileContent = (file: File): Promise<string> => {
+-    return new Promise((resolve, reject) => {
+-        const reader = new FileReader();
++  return new Promise((resolve, reject) => {
++    const reader = new FileReader();
+ 
+-        reader.onload = async (event) => {
+-            try {
+-                const arrayBuffer = event.target?.result as ArrayBuffer;
+-                if (!arrayBuffer) {
+-                    resolve('');
+-                    return;
+-                }
+-                const extension = file.name.split('.').pop()?.toLowerCase() || '';
+-
+-                if (extension === 'docx') {
+-                    let result;
+-                    let extractRawTextFn: any;
+-                    
+-                    // @ts-ignore
+-                    if (mammoth.default && typeof mammoth.default.extractRawText === 'function') {
+-                        // @ts-ignore
+-                         extractRawTextFn = mammoth.default.extractRawText;
+-                    } else if (typeof mammoth.extractRawText === 'function') {
+-                         extractRawTextFn = mammoth.extractRawText;
+-                    } else if ((window as any).mammoth && typeof (window as any).mammoth.extractRawText === 'function') {
+-                         extractRawTextFn = (window as any).mammoth.extractRawText;
+-                    }
+-
+-                    if (extractRawTextFn) {
+-                         result = await extractRawTextFn({ arrayBuffer });
+-                         resolve(result.value);
+-                    } else {
+-                        throw new Error("mammoth.js content extraction failed.");
+-                    }
+-                } else if (extension === 'pptx') {
+-                    const JSZipConstructor = getJSZip();
+-                    const zip = await JSZipConstructor.loadAsync(arrayBuffer);
+-                    const slideFiles = Object.keys(zip.files).filter(name => name.startsWith('ppt/slides/slide') && name.endsWith('.xml'));
+-                    let fullText = '';
+-                    for (const fileName of slideFiles) {
+-                        const slideXml = await zip.file(fileName)!.async('string');
+-                        const textNodes = slideXml.match(/<a:t>(.*?)<\/a:t>/g) || [];
+-                        fullText += textNodes.map(node => node.replace(/<\/?[^>]+(>|$)/g, "")).join(' ') + '\n';
+-                    }
+-                    resolve(fullText);
+-                } else if (extension === 'pdf') {
+-                    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+-                    let fullText = '';
+-                    for (let i = 1; i <= pdf.numPages; i++) {
+-                        const page = await pdf.getPage(i);
+-                        const textContent = await page.getTextContent();
+-                        fullText += textContent.items.map(item => 'str' in item ? item.str : '').join(' ') + '\n';
+-                    }
+-                    resolve(fullText);
+-                } else if (file.type.startsWith('text/')) {
+-                    const textDecoder = new TextDecoder('utf-8');
+-                    resolve(textDecoder.decode(arrayBuffer));
+-                } else {
+-                    resolve('');
+-                }
+-            } catch (error) {
+-                reject(error);
+-            }
+-        };
+-        reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
+-        reader.readAsArrayBuffer(file);
+-    });
++    reader.onload = async (event) => {
++      try {
++        const arrayBuffer = event.target?.result as ArrayBuffer;
++        if (!arrayBuffer) {
++          resolve('');
++          return;
++        }
++        const extension = file.name.split('.').pop()?.toLowerCase() || '';
++
++        if (extension === 'docx') {
++          let result;
++          let extractRawTextFn: any;
++
++          // @ts-ignore
++          if (mammoth.default && typeof mammoth.default.extractRawText === 'function') {
++            // @ts-ignore
++            extractRawTextFn = mammoth.default.extractRawText;
++          } else if (typeof mammoth.extractRawText === 'function') {
++            extractRawTextFn = mammoth.extractRawText;
++          } else if ((window as any).mammoth && typeof (window as any).mammoth.extractRawText === 'function') {
++            extractRawTextFn = (window as any).mammoth.extractRawText;
++          }
++
++          if (extractRawTextFn) {
++            result = await extractRawTextFn({ arrayBuffer });
++            resolve(result.value);
++          } else {
++            throw new Error("mammoth.js content extraction failed.");
++          }
++        } else if (extension === 'pptx') {
++          const JSZipConstructor = getJSZip();
++          const zip = await JSZipConstructor.loadAsync(arrayBuffer);
++          const slideFiles = Object.keys(zip.files).filter(name => name.startsWith('ppt/slides/slide') && name.endsWith('.xml'));
++          let fullText = '';
++          for (const fileName of slideFiles) {
++            const slideXml = await zip.file(fileName)!.async('string');
++            const textNodes = slideXml.match(/<a:t>(.*?)<\/a:t>/g) || [];
++            fullText += textNodes.map(node => node.replace(/<\/?[^>]+(>|$)/g, "")).join(' ') + '\n';
++          }
++          resolve(fullText);
++        } else if (extension === 'pdf') {
++          const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
++          let fullText = '';
++          for (let i = 1; i <= pdf.numPages; i++) {
++            const page = await pdf.getPage(i);
++            const textContent = await page.getTextContent();
++            fullText += textContent.items.map(item => 'str' in item ? item.str : '').join(' ') + '\n';
++          }
++          resolve(fullText);
++        } else if (file.type.startsWith('text/')) {
++          const textDecoder = new TextDecoder('utf-8');
++          resolve(textDecoder.decode(arrayBuffer));
++        } else {
++          resolve('');
++        }
++      } catch (error) {
++        reject(error);
++      }
++    };
++    reader.onerror = () => reject(new Error(`Failed to read file: ${file.name}`));
++    reader.readAsArrayBuffer(file);
++  });
+ };
+ 
+ const App: React.FC = () => {
+-  const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
+-  const [apiKeyError, setApiKeyError] = useState(false);
+   const [images, setImages] = useState<GeneratedImage[]>([]);
+   const [courseData, setCourseData] = useState<CourseData | null>(null);
+   const [isLoading, setIsLoading] = useState(false);
+@@ -113,122 +112,83 @@
+   const [imageCount, setImageCount] = useState<number | string>(4);
+   const [lastContext, setLastContext] = useState<{ files: File[]; topic: string; courseData: CourseData; aspectRatio: '16:9' | '9:16'; contextText: string; seed: number; } | null>(null);
+   const [previewImage, setPreviewImage] = useState<{ concept: ImageConcept; image: GeneratedImage } | null>(null);
++  const [selectedImageIds, setSelectedImageIds] = useState<Set<number>>(new Set());
+ 
+   const STRICT_STYLE_SUFFIX = " Professional high-end DSLR photography. Absolute photorealism, cinematic lighting, and 8k resolution. Physically grounded environment: everything in the scene must follow the laws of physics. No impossible objects, no surrealism, no objects popping out of surfaces, no floating items, and no distorted anatomy. The scene must be logically consistent and appear 100% real. ABSOLUTE CRITICAL RULE ON TEXT: Any text in the scene (on screens, signs, posters, or papers) MUST resemble English letterforms but be rendered as COMPLETELY UNREADABLE through HEAVY, REALISTIC BLURRING. The text must be blurred out enough so that not a single word or letter is legible. No hallucinations of garbage text, coherent words, or gibberish; use authentic photographic depth-of-field blur.";
+ 
+-useEffect(() => {
+-  // 1. Check if an API key is provided via environment variables (Deployment/Published mode)
+-  const envKey = process.env.API_KEY || 
+-                 process.env.GEMINI_API_KEY || 
+-                 process.env.REACT_APP_GEMINI_API_KEY || 
+-                 process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+-
+-  if (envKey) {
+-    setHasApiKey(true);
+-    return;
+-  }
+-
+-  // 2. Fallback to AI Studio internal check (Development/Studio mode)
+-  const checkAistudioAndKey = async () => {
+-    if (typeof (window as any).aistudio === 'object' && (window as any).aistudio !== null) {
+-      try {
+-        const selected = await (window as any).aistudio.hasSelectedApiKey();
+-        setHasApiKey(selected);
+-      } catch (e) {
+-        setHasApiKey(false);
+-      }
+-    } else {
+-      // If we aren't in AI Studio and have no Env Var, show the key prompt
+-      setHasApiKey(false);
+-    }
+-  };
+-  checkAistudioAndKey();
+-}, []);
+ 
+-  const handleSelectKey = async () => {
+-    setApiKeyError(false);
+-    // @ts-ignore
+-    if (typeof window.aistudio === 'object' && window.aistudio !== null && typeof window.aistudio.openSelectKey === 'function') {
+-        try {
+-            // @ts-ignore
+-            await window.aistudio.openSelectKey();
+-            setHasApiKey(true);
+-        } catch (e) {
+-            setError("Failed to open API key selection.");
+-        }
+-    }
+-  };
+-  
++
+   const analyzeContentAndPlanImages = async (contextText: string, requestedCount: number): Promise<CourseData> => {
+-    const ai = new GoogleGenAI({ 
+-      apiKey: process.env.API_KEY || process.env.GEMINI_API_KEY || process.env.REACT_APP_GEMINI_API_KEY || ""
++    const ai = new GoogleGenAI({
++      // @ts-ignore
++      apiKey: import.meta.env.VITE_GEMINI_API_KEY || ''
+     });
+     const extraImages = Math.ceil(requestedCount * 0.5);
+     const totalImages = requestedCount + extraImages;
+ 
+     const structureSchema = {
+-        type: Type.OBJECT,
+-        properties: {
+-            course_topic: { type: Type.STRING },
+-            requested_images: { type: Type.INTEGER },
+-            extra_images: { type: Type.INTEGER },
+-            total_images: { type: Type.INTEGER },
+-            image_set: {
+-                type: Type.ARRAY,
+-                items: {
+-                    type: Type.OBJECT,
+-                    properties: {
+-                        id: { type: Type.INTEGER },
+-                        title: { type: Type.STRING },
+-                        source_section_title: { type: Type.STRING },
+-                        use_case: { type: Type.STRING },
+-                        course_relevance: { type: Type.STRING },
+-                        visual_details: { type: Type.STRING },
+-                        prompt_used: { type: Type.STRING },
+-                    },
+-                    required: ["id", "title", "source_section_title", "use_case", "course_relevance", "visual_details", "prompt_used"]
+-                }
+-            }
+-        },
+-        required: ["course_topic", "requested_images", "extra_images", "total_images", "image_set"]
++      type: Type.OBJECT,
++      properties: {
++        course_topic: { type: Type.STRING },
++        requested_images: { type: Type.INTEGER },
++        extra_images: { type: Type.INTEGER },
++        total_images: { type: Type.INTEGER },
++        image_set: {
++          type: Type.ARRAY,
++          items: {
++            type: Type.OBJECT,
++            properties: {
++              id: { type: Type.INTEGER },
++              title: { type: Type.STRING },
++              source_section_title: { type: Type.STRING },
++              use_case: { type: Type.STRING },
++              course_relevance: { type: Type.STRING },
++              visual_details: { type: Type.STRING },
++              prompt_used: { type: Type.STRING },
++            },
++            required: ["id", "title", "source_section_title", "use_case", "course_relevance", "visual_details", "prompt_used"]
++          }
++        }
++      },
++      required: ["course_topic", "requested_images", "extra_images", "total_images", "image_set"]
+     };
+ 
+-    const systemInstruction = `You are an expert AI Art Director for high-end instructional materials. Your task is to plan physically grounded, photorealistic images for a 2026 corporate environment. All image concepts must be realistic, logical, and avoid any impossible or surreal elements. Ensure prompts explicitly describe scenes where any English text is heavily blurred and unreadable.`;
++    const systemInstruction = `You are an expert AI Art Director for high-end instructional materials. Your task is to plan physically grounded, photorealistic images. IMPORTANT: Do not restrict the scenes to a corporate or office workspace. The images should feature widely diverse environments (e.g., outdoors, industrial, residential, abstract, nature, retail, etc.) depending entirely on the specific context of each concept. All image concepts must be realistic, logical, and avoid any impossible or surreal elements. Ensure prompts explicitly describe scenes where any text is heavily blurred and unreadable.`;
+ 
+     const prompt = `Analyze content and generate ${totalImages} concepts:\n"""\n${contextText}\n"""`;
+ 
+     try {
+-        const response = await ai.models.generateContent({
+-            model: 'gemini-3-pro-preview',
+-            contents: prompt,
+-            config: {
+-                systemInstruction: systemInstruction,
+-                responseMimeType: 'application/json',
+-                responseSchema: structureSchema,
+-            }
+-        });
++      const response = await ai.models.generateContent({
++        model: 'gemini-3-pro-preview',
++        contents: prompt,
++        config: {
++          systemInstruction: systemInstruction,
++          responseMimeType: 'application/json',
++          responseSchema: structureSchema,
++        }
++      });
+ 
+-        if (!response.text) throw new Error("Empty response from content analysis.");
+-        return JSON.parse(response.text);
++      if (!response.text) throw new Error("Empty response from content analysis.");
++      return JSON.parse(response.text);
+     } catch (error: any) {
+-        const msg = String(error.message).toLowerCase();
+-        if (msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('quota_exceeded')) {
+-            throw new Error('QUOTA_EXCEEDED: You exceeded your current quota. Please check your plan and billing details.');
+-        }
+-        if (msg.includes('permission') || msg.includes('not found') || msg.includes('unauthorized') || msg.includes('key')) {
+-            throw new Error('PERMISSION_DENIED: The API key is invalid or lacks permission. Please select a valid key from a paid GCP project.');
+-        }
+-        throw error;
++      const msg = String(error.message).toLowerCase();
++      if (msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('quota_exceeded')) {
++        throw new Error('QUOTA_EXCEEDED: You exceeded your current quota. Please check your plan and billing details.');
++      }
++      if (msg.includes('permission') || msg.includes('not found') || msg.includes('unauthorized') || msg.includes('key')) {
++        throw new Error('PERMISSION_DENIED: The API key is invalid or lacks permission. Please select a valid key from a paid GCP project.');
++      }
++      throw error;
+     }
+   };
+ 
+   const handleGenerate = useCallback(async ({ files, topic }: { files: File[], topic: string }) => {
+     setIsLoading(true);
+     setError(null);
+-    setApiKeyError(false);
+     setImages([]);
+     setCourseData(null);
+-    
++    setSelectedImageIds(new Set());
++
+     try {
+       const fileReadPromises = files.map(readFileContent);
+       const fileContents = await Promise.all(fileReadPromises);
+@@ -239,7 +199,7 @@
+       }
+ 
+       if (!contextText.trim()) throw new Error("Please provide course content.");
+-      
++
+       const numericImageCount = Math.max(1, parseInt(String(imageCount), 10) || 1);
+       const sessionSeed = Math.floor(Math.random() * 1000000);
+ 
+@@ -254,29 +214,32 @@
+         isLoading: true,
+       }));
+       setImages(initialImages);
+-      
+-      for (const concept of generatedCourseData.image_set) {
++
++      // Generate images in parallel (bounded concurrency to avoid rate limits)
++      const MAX_CONCURRENT_IMAGES = 4;
++      const runOne = async (concept: ImageConcept) => {
+         try {
+           const finalPrompt = `Generate a safe-for-work, physically grounded, photorealistic image: ${concept.prompt_used}. ${STRICT_STYLE_SUFFIX}`;
+           const result = await generateImage(finalPrompt, aspectRatio, contextText, sessionSeed);
+           setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
+         } catch (imageError: any) {
+-           const errMsg = imageError.message || '';
+-           if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) {
+-               throw imageError;
+-           }
+-           setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg } : img));
++          const errMsg = imageError.message || '';
++          if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) throw imageError;
++          setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg } : img));
+         }
+-      }
++      };
++      const queue = [...generatedCourseData.image_set];
++      const workers = Array(Math.min(MAX_CONCURRENT_IMAGES, queue.length)).fill(null).map(async () => {
++        while (queue.length > 0) {
++          const concept = queue.shift();
++          if (concept) await runOne(concept);
++        }
++      });
++      await Promise.all(workers);
+ 
+     } catch (err: any) {
+       const errMsg = err.message || '';
+-      if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) {
+-          setHasApiKey(false);
+-          setApiKeyError(true);
+-      } else {
+-          setError(errMsg);
+-      }
++      setError(errMsg);
+       setImages([]);
+     } finally {
+       setIsLoading(false);
+@@ -288,23 +251,75 @@
+     const { courseData, aspectRatio: savedAspectRatio, contextText, seed } = lastContext;
+     const conceptToRegen = courseData.image_set.find(c => c.id === conceptId);
+     if (!conceptToRegen) return;
+-    
++
+     setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, isLoading: true, error: undefined } : img));
+     try {
+-        const finalPrompt = `Generate a safe-for-work, physically grounded, photorealistic image: ${conceptToRegen.prompt_used}. ${STRICT_STYLE_SUFFIX}`;
+-        const result = await generateImage(finalPrompt, savedAspectRatio, contextText, seed);
+-        setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
++      const finalPrompt = `Generate a safe-for-work, physically grounded, photorealistic image: ${conceptToRegen.prompt_used}. ${STRICT_STYLE_SUFFIX}`;
++      const result = await generateImage(finalPrompt, savedAspectRatio, contextText, seed);
++      setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
+     } catch (err: any) {
+-        const errMsg = err.message || '';
++      const errMsg = err.message || '';
++      setError(errMsg);
++      setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
++    }
++  }, [lastContext, STRICT_STYLE_SUFFIX]);
++
++  const handleRegenerateSelected = useCallback(async () => {
++    if (!lastContext || selectedImageIds.size === 0) return;
++    const { courseData, aspectRatio: savedAspectRatio, contextText, seed } = lastContext;
++
++    // Filter concepts that are actually selected
++    const conceptsToRegen = courseData.image_set.filter(c => selectedImageIds.has(c.id));
++    if (conceptsToRegen.length === 0) return;
++
++    // Mark them all as loading
++    setImages(prev => prev.map(img => selectedImageIds.has(img.conceptId) ? { ...img, isLoading: true, error: undefined } : img));
++
++    // Deselect them after clicking regenerate
++    setSelectedImageIds(new Set());
++
++    // Generate them in parallel (using the same queue logic as initial generation, but strictly for the selected ones)
++    const MAX_CONCURRENT_IMAGES = 4;
++    const runOne = async (concept: ImageConcept) => {
++      try {
++        const finalPrompt = `Generate a safe-for-work, physically grounded, photorealistic image: ${concept.prompt_used}. ${STRICT_STYLE_SUFFIX}`;
++        const result = await generateImage(finalPrompt, savedAspectRatio, contextText, seed);
++        setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
++      } catch (imageError: any) {
++        const errMsg = imageError.message || '';
+         if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) {
+-            setHasApiKey(false);
+-            setApiKeyError(true);
++          setError(errMsg);
++          setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
+         } else {
+-            setError(errMsg);
++          setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
+         }
+-        setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
++      }
++    };
++
++    const queue = [...conceptsToRegen];
++    const workers = Array(Math.min(MAX_CONCURRENT_IMAGES, queue.length)).fill(null).map(async () => {
++      while (queue.length > 0) {
++        const concept = queue.shift();
++        if (concept) await runOne(concept);
++      }
++    });
++
++    try {
++      await Promise.all(workers);
++    } catch (err: any) {
++      setError(err.message || 'Batch generation failed.');
+     }
+-  }, [lastContext, STRICT_STYLE_SUFFIX]);
++
++  }, [lastContext, selectedImageIds, STRICT_STYLE_SUFFIX]);
++
++  const toggleImageSelection = useCallback((conceptId: number) => {
++    setSelectedImageIds(prev => {
++      const newSet = new Set(prev);
++      if (newSet.has(conceptId)) newSet.delete(conceptId);
++      else newSet.add(conceptId);
++      return newSet;
++    });
++  }, []);
+ 
+   const handleOpenPreview = useCallback((conceptId: number) => {
+     if (!courseData) return;
+@@ -318,10 +333,10 @@
+     const JSZipConstructor = getJSZip();
+     const zip = new JSZipConstructor();
+     for (const image of images) {
+-        const concept = courseData.image_set.find(c => c.id === image.conceptId);
+-        if (concept && image.imageUrl) {
+-            zip.file(`${sanitizeFileName(concept.title)}.png`, image.imageUrl, { base64: true });
+-        }
++      const concept = courseData.image_set.find(c => c.id === image.conceptId);
++      if (concept && image.imageUrl) {
++        zip.file(`${sanitizeFileName(concept.title)}.png`, image.imageUrl, { base64: true });
++      }
+     }
+     const content = await zip.generateAsync({ type: 'blob' });
+     const link = document.createElement('a');
+@@ -338,12 +353,12 @@
+     zip.file('course.json', JSON.stringify(courseData, null, 2));
+     const imgFolder = zip.folder('assets/images');
+     if (imgFolder) {
+-        for (const image of images) {
+-            const concept = courseData.image_set.find(c => c.id === image.conceptId);
+-            if (concept && image.imageUrl) {
+-                imgFolder.file(`${sanitizeFileName(concept.title)}.png`, image.imageUrl, { base64: true });
+-            }
++      for (const image of images) {
++        const concept = courseData.image_set.find(c => c.id === image.conceptId);
++        if (concept && image.imageUrl) {
++          imgFolder.file(`${sanitizeFileName(concept.title)}.png`, image.imageUrl, { base64: true });
+         }
++      }
+     }
+     const content = await zip.generateAsync({ type: 'blob' });
+     const link = document.createElement('a');
+@@ -352,32 +367,8 @@
+     link.click();
+     URL.revokeObjectURL(link.href);
+   }, [courseData, images]);
+-  
+-  const isDownloadReady = !isLoading && !!courseData && images.length > 0 && images.every(img => !img.isLoading && img.imageUrl !== 'ERROR');
+ 
+-  if (hasApiKey === false) {
+-    return (
+-      <div className="min-h-screen bg-indigo-50 flex items-center justify-center p-6">
+-        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center">
+-          <div className="bg-indigo-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6">
+-            <ImageIcon className="h-8 w-8 text-indigo-600" />
+-          </div>
+-          <h1 className="text-2xl font-bold text-gray-900 mb-4">API Key Required</h1>
+-          {apiKeyError && (
+-              <div className="bg-red-100 border border-red-300 text-red-800 text-sm p-4 rounded-lg mb-6 text-left">
+-                <p className="font-bold mb-1">Quota or Permission Error</p>
+-                <p>The selected API key has exceeded its usage quota or lacks permission. Please select a valid key from a paid GCP project with enabled billing.</p>
+-              </div>
+-          )}
+-          <p className="text-gray-600 mb-8">To generate high-quality images with CHITRA, you must select an API key from a paid GCP project.</p>
+-          <div className="space-y-4">
+-            <button onClick={handleSelectKey} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-lg">Select API Key</button>
+-            <a href="https://ai.google.dev/gemini-api/docs/billing" target="_blank" rel="noopener noreferrer" className="block text-indigo-600 font-medium hover:underline text-sm">Learn about billing & setup</a>
+-          </div>
+-        </div>
+-      </div>
+-    );
+-  }
++  const isDownloadReady = !isLoading && !!courseData && images.length > 0 && images.every(img => !img.isLoading && img.imageUrl !== 'ERROR');
+ 
+   return (
+     <div className="min-h-screen bg-gray-50 text-gray-800 font-sans">
+@@ -391,23 +382,40 @@
+         </div>
+         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mt-8">
+           <div className="lg:col-span-4">
+-             <Uploader 
+-                onGenerate={handleGenerate} 
+-                isGenerating={isLoading}
+-                aspectRatio={aspectRatio}
+-                onAspectRatioChange={setAspectRatio}
+-                imageCount={imageCount}
+-                onImageCountChange={setImageCount}
+-                onDownloadImages={handleDownloadImages}
+-                onDownloadXAPIPackage={handleDownloadXAPIPackage}
+-                isDownloadReady={isDownloadReady}
+-             />
++            <Uploader
++              onGenerate={handleGenerate}
++              isGenerating={isLoading}
++              aspectRatio={aspectRatio}
++              onAspectRatioChange={setAspectRatio}
++              imageCount={imageCount}
++              onImageCountChange={setImageCount}
++              onDownloadImages={handleDownloadImages}
++              onDownloadXAPIPackage={handleDownloadXAPIPackage}
++              isDownloadReady={isDownloadReady}
++            />
+           </div>
+           <div className="lg:col-span-8">
+-            <ImageGrid 
++            {selectedImageIds.size > 0 && (
++              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-6 flex justify-between items-center shadow-sm">
++                <p className="text-indigo-800 font-semibold">
++                  <span className="bg-indigo-600 text-white rounded-full w-6 h-6 inline-flex items-center justify-center text-xs mr-2">{selectedImageIds.size}</span>
++                  Images Selected
++                </p>
++                <button
++                  onClick={handleRegenerateSelected}
++                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-semibold shadow-sm transition flex items-center gap-2 text-sm"
++                >
++                  <RefreshIcon className="h-4 w-4" />
++                  Regenerate Selected
++                </button>
++              </div>
++            )}
++            <ImageGrid
+               courseData={courseData}
+               images={images}
+               isLoading={isLoading}
++              selectedImageIds={selectedImageIds}
++              onToggleSelection={toggleImageSelection}
+               onRegenerate={handleRegenerate}
+               onOpenPreview={handleOpenPreview}
+             />
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/components/icons.tsx" ./components/icons.tsx
+--- "/home/tej/Downloads/chitra backup version/components/icons.tsx"	2026-02-23 04:55:34.000000000 +0530
++++ ./components/icons.tsx	2026-02-20 16:20:49.797362779 +0530
+@@ -2,13 +2,13 @@
+ import React from 'react';
+ 
+ interface IconProps {
+-  className?: string;
++    className?: string;
+ }
+ 
+ export const UploadIcon: React.FC<IconProps> = ({ className }) => (
+-  <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+-  </svg>
++    <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
++        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
++    </svg>
+ );
+ 
+ export const DocumentIcon: React.FC<IconProps> = ({ className }) => (
+@@ -18,9 +18,9 @@
+ );
+ 
+ export const ImageIcon: React.FC<IconProps> = ({ className }) => (
+-  <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+-    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+-  </svg>
++    <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
++        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
++    </svg>
+ );
+ 
+ export const DownloadIcon: React.FC<IconProps> = ({ className }) => (
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/components/ImageDisplay.tsx" ./components/ImageDisplay.tsx
+--- "/home/tej/Downloads/chitra backup version/components/ImageDisplay.tsx"	2026-02-23 04:55:34.000000000 +0530
++++ ./components/ImageDisplay.tsx	2026-02-20 16:39:26.427696430 +0530
+@@ -8,21 +8,23 @@
+     courseData: CourseData | null;
+     images: GeneratedImage[];
+     isLoading: boolean;
++    selectedImageIds: Set<number>;
++    onToggleSelection: (conceptId: number) => void;
+     onRegenerate: (conceptId: number) => void;
+     onOpenPreview: (conceptId: number) => void;
+ }
+ 
+ const sanitizeFileName = (name: string) => {
+-  return name
+-    .toLowerCase()
+-    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters except spaces and hyphens
+-    .trim()
+-    .replace(/[\s-]+/g, '_') // Replace spaces and hyphens with a single underscore
+-    .substring(0, 50);
++    return name
++        .toLowerCase()
++        .replace(/[^a-z0-9\s-]/g, '') // Remove special characters except spaces and hyphens
++        .trim()
++        .replace(/[\s-]+/g, '_') // Replace spaces and hyphens with a single underscore
++        .substring(0, 50);
+ };
+ 
+ 
+-const ImageGrid: React.FC<ImageGridProps> = ({ courseData, images, isLoading, onRegenerate, onOpenPreview }) => {
++const ImageGrid: React.FC<ImageGridProps> = ({ courseData, images, isLoading, selectedImageIds, onToggleSelection, onRegenerate, onOpenPreview }) => {
+ 
+     if (!courseData || courseData.image_set.length === 0) {
+         return (
+@@ -52,7 +54,7 @@
+     return (
+         <div className="flex flex-col gap-6">
+             <div className="bg-white/50 p-4 rounded-lg border border-gray-200 flex flex-col gap-4">
+-                 <div className="flex justify-between items-center flex-wrap gap-4">
++                <div className="flex justify-between items-center flex-wrap gap-4">
+                     <div>
+                         <h2 className="text-xl font-bold text-indigo-600">{courseData.course_topic}</h2>
+                         <p className="text-sm text-gray-500">
+@@ -64,26 +66,28 @@
+                             <span className="text-xs font-bold text-indigo-600 uppercase tracking-wider">Generating: {completedImages} / {totalImages}</span>
+                         </div>
+                     )}
+-                 </div>
+-                 
+-                 {isGenerating && (
++                </div>
++
++                {isGenerating && (
+                     <div className="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
+-                        <div 
+-                            className="bg-indigo-600 h-2.5 rounded-full transition-all duration-500 ease-out" 
++                        <div
++                            className="bg-indigo-600 h-2.5 rounded-full transition-all duration-500 ease-out"
+                             style={{ width: `${progress}%` }}
+                         ></div>
+                     </div>
+-                 )}
++                )}
+             </div>
+-            
+-            <div className="grid grid-cols-1 gap-8">
++
++            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8">
+                 {courseData.image_set.map(concept => {
+                     const imageState = images.find(img => img.conceptId === concept.id);
+                     return (
+-                        <ImageCard 
+-                            key={concept.id} 
+-                            concept={concept} 
++                        <ImageCard
++                            key={concept.id}
++                            concept={concept}
+                             imageState={imageState}
++                            isSelected={selectedImageIds.has(concept.id)}
++                            onToggleSelect={() => onToggleSelection(concept.id)}
+                             onRegenerate={() => onRegenerate(concept.id)}
+                             onOpenPreview={() => onOpenPreview(concept.id)}
+                         />
+@@ -97,35 +101,64 @@
+ interface ImageCardProps {
+     concept: ImageConcept;
+     imageState?: GeneratedImage;
++    isSelected: boolean;
++    onToggleSelect: () => void;
+     onRegenerate: () => void;
+     onOpenPreview: () => void;
+ }
+ 
+-const ImageCard: React.FC<ImageCardProps> = ({ concept, imageState, onRegenerate, onOpenPreview }) => {
+-    
++const ImageCard: React.FC<ImageCardProps> = React.memo(({ concept, imageState, isSelected, onToggleSelect, onRegenerate, onOpenPreview }) => {
++    const [format, setFormat] = React.useState<'png' | 'jpeg' | 'webp'>('png');
+     const isReady = imageState && !imageState.isLoading && imageState.imageUrl && imageState.imageUrl !== 'ERROR';
+ 
+     const handleDownload = () => {
+         if (!isReady || !imageState) return;
+-        const link = document.createElement('a');
+-        link.href = `data:image/png;base64,${imageState.imageUrl}`;
+-        const sectionTitle = sanitizeFileName(concept.source_section_title);
+-        const imageTitle = sanitizeFileName(concept.title);
+-        link.download = `${sectionTitle}__${imageTitle}__id${concept.id}.png`;
+-        document.body.appendChild(link);
+-        link.click();
+-        document.body.removeChild(link);
++
++        // Create an off-canvas canvas to convert image formats
++        const img = new Image();
++        img.src = `data:image/png;base64,${imageState.imageUrl}`;
++        img.onload = () => {
++            const canvas = document.createElement('canvas');
++            canvas.width = img.width;
++            canvas.height = img.height;
++            const ctx = canvas.getContext('2d');
++            if (ctx) {
++                ctx.drawImage(img, 0, 0);
++                const dataUrl = canvas.toDataURL(`image/${format}`, 1.0);
++                const link = document.createElement('a');
++                link.href = dataUrl;
++                const sectionTitle = sanitizeFileName(concept.source_section_title);
++                const imageTitle = sanitizeFileName(concept.title);
++                link.download = `${sectionTitle}__${imageTitle}__id${concept.id}.${format}`;
++                document.body.appendChild(link);
++                link.click();
++                document.body.removeChild(link);
++            }
++        };
+     };
+ 
+     return (
+-        <div className="bg-white rounded-xl shadow-lg overflow-hidden flex flex-col md:flex-row border border-gray-200">
++        <div className={`bg-white rounded-xl shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col border ${isSelected ? 'border-indigo-400 ring-2 ring-indigo-400/20' : 'border-gray-100'}`}>
+             {/* Image Section */}
+             <div
+-              className="relative w-full md:w-1/2 aspect-video bg-gray-100 flex items-center justify-center text-gray-500 border-b md:border-b-0 md:border-r border-gray-200 group"
+-              onClick={isReady ? onOpenPreview : undefined}
+-              role={isReady ? 'button' : undefined}
+-              aria-label={isReady ? 'Preview image' : undefined}
++                className="relative w-full aspect-video bg-gray-100 flex items-center justify-center text-gray-500 border-b border-gray-100 overflow-hidden group"
++                onClick={isReady ? onOpenPreview : undefined}
++                role={isReady ? 'button' : undefined}
++                aria-label={isReady ? 'Preview image' : undefined}
+             >
++                {/* Select Checkbox */}
++                <div
++                    className="absolute top-2 left-2 z-20 p-2 cursor-pointer bg-white/90 backdrop-blur-sm rounded-lg hover:bg-white shadow hover:scale-105 transition-all"
++                    onClick={(e) => { e.stopPropagation(); onToggleSelect(); }}
++                    title={isSelected ? "Deselect image" : "Select image for regeneration"}
++                >
++                    <input
++                        type="checkbox"
++                        checked={isSelected}
++                        readOnly
++                        className="w-6 h-6 text-indigo-600 bg-white border-gray-300 rounded focus:ring-indigo-500 cursor-pointer pointer-events-none block"
++                    />
++                </div>
+                 {imageState?.isLoading && (
+                     <div className="flex flex-col items-center">
+                         <Spinner />
+@@ -145,7 +178,7 @@
+                     </>
+                 )}
+                 {imageState?.imageUrl === 'ERROR' && (
+-                     <div className="flex flex-col items-center text-center p-4 text-red-500">
++                    <div className="flex flex-col items-center text-center p-4 text-red-500">
+                         <ErrorIcon className="h-12 w-12" />
+                         <p className="mt-2 text-sm font-semibold">Generation Failed</p>
+                         {imageState.error && <p className="mt-1 text-xs text-red-500/80 max-w-full break-words">{imageState.error.replace('Gemini API Error: ', '')}</p>}
+@@ -154,60 +187,83 @@
+             </div>
+ 
+             {/* Details Section */}
+-             <div className="p-6 md:w-1/2 flex flex-col">
++            <div className="p-5 w-full flex flex-col flex-grow">
+                 <div className="mb-4">
+-                    <div className="flex justify-between items-start mb-1">
+-                        <h3 className="font-bold text-xl text-gray-900 leading-tight pr-2">
+-                            {concept.title}
+-                        </h3>
+-                        <span className="inline-block bg-indigo-100 text-indigo-700 text-xs px-2 py-1 rounded border border-indigo-200 whitespace-nowrap">
++                    <div className="flex justify-between items-start mb-1.5">
++                        <div className="flex items-center gap-2 flex-wrap">
++                            <h3 className="font-bold text-lg text-gray-900 leading-tight">
++                                {concept.title}
++                            </h3>
++                            {imageState?.isLoading ? (
++                                <span className="inline-block bg-blue-50 text-blue-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-blue-200">Generating</span>
++                            ) : imageState?.imageUrl === 'ERROR' ? (
++                                <span className="inline-block bg-red-50 text-red-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-red-200">Failed</span>
++                            ) : isReady ? (
++                                <span className="inline-block bg-green-50 text-green-600 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-green-200">Ready</span>
++                            ) : (
++                                <span className="inline-block bg-gray-50 text-gray-500 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-gray-200">Pending</span>
++                            )}
++                        </div>
++                        <span className="inline-block bg-indigo-50 text-indigo-500 text-[10px] font-bold px-2 py-0.5 rounded border border-indigo-100 whitespace-nowrap">
+                             ID: {concept.id}
+                         </span>
+                     </div>
+-                     <p className="text-xs text-gray-500 font-medium tracking-wide">
+-                        For Section: <span className="font-bold text-indigo-600">{concept.source_section_title}</span>
++                    <p className="text-xs text-gray-400 font-medium tracking-wide">
++                        SECTION: <span className="font-bold text-gray-700">{concept.source_section_title}</span>
+                     </p>
+                 </div>
+ 
+-                <div className="space-y-4 text-sm text-gray-700 flex-grow">
+-                     <div>
+-                        <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Use Case</span>
+-                        <p className="text-gray-600 leading-relaxed">{concept.use_case}</p>
+-                    </div>
++                <div className="space-y-3 text-sm flex-grow">
+                     <div>
+-                        <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Course Relevance</span>
+-                        <p className="text-gray-600 leading-relaxed">{concept.course_relevance}</p>
++                        <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Use Case</span>
++                        <p className="text-gray-600 text-sm leading-snug">{concept.use_case}</p>
+                     </div>
+                     <div>
+-                        <span className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Visual Details</span>
+-                        <p className="text-gray-500 italic">"{concept.visual_details}"</p>
++                        <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-0.5">Course Relevance</span>
++                        <p className="text-gray-600 text-sm leading-snug">{concept.course_relevance}</p>
++                    </div>
++                    <div className="bg-gray-50 p-3 rounded-lg border border-gray-100 mt-2">
++                        <span className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Visual Details</span>
++                        <p className="text-gray-500 text-xs italic leading-relaxed">"{concept.visual_details}"</p>
+                     </div>
+                 </div>
+ 
+-                <div className="mt-6 pt-4 border-t border-gray-200">
+-                    <div className="flex items-center gap-3">
++                <div className="mt-5 pt-4 border-t border-gray-100 shadow-sm">
++                    <div className="flex flex-col sm:flex-row items-center gap-3">
+                         <button
+                             onClick={onRegenerate}
+                             disabled={imageState?.isLoading}
+-                            className="flex-1 flex items-center justify-center gap-2 bg-gray-200 hover:bg-gray-300 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed text-gray-800 font-semibold py-2 px-4 rounded-lg transition-colors text-sm"
++                            className="w-full sm:flex-1 flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed text-gray-700 font-semibold py-2 px-3 rounded-xl transition-colors text-sm"
+                         >
+                             <RefreshIcon className="h-4 w-4" />
+                             Regenerate
+                         </button>
+-                        <button
+-                            onClick={handleDownload}
+-                            disabled={!isReady}
+-                            className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-semibold py-2 px-4 rounded-lg transition-colors text-sm"
+-                        >
+-                            <DownloadIcon className="h-4 w-4" />
+-                            Download
+-                        </button>
++                        <div className="w-full sm:flex-1 flex items-center gap-2">
++                            <select
++                                value={format}
++                                onChange={(e) => setFormat(e.target.value as 'png' | 'jpeg' | 'webp')}
++                                disabled={!isReady}
++                                className="bg-gray-50 border border-gray-200 text-gray-700 text-sm rounded-xl focus:ring-indigo-500 focus:border-indigo-500 block w-24 p-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer font-medium"
++                            >
++                                <option value="png">PNG</option>
++                                <option value="jpeg">JPG</option>
++                                <option value="webp">WEBP</option>
++                            </select>
++                            <button
++                                onClick={handleDownload}
++                                disabled={!isReady}
++                                className="flex-1 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 disabled:cursor-not-allowed text-white font-semibold py-2 px-3 rounded-xl transition-colors text-sm"
++                            >
++                                <DownloadIcon className="h-4 w-4" />
++                                Download
++                            </button>
++                        </div>
+                     </div>
+                 </div>
+             </div>
+         </div>
+-    )
+-}
++    );
++});
+ 
+ 
+-export default ImageGrid;
++export default React.memo(ImageGrid);
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/components/ImageUploader.tsx" ./components/ImageUploader.tsx
+--- "/home/tej/Downloads/chitra backup version/components/ImageUploader.tsx"	2026-02-23 04:55:34.000000000 +0530
++++ ./components/ImageUploader.tsx	2026-02-20 11:57:56.609356786 +0530
+@@ -3,208 +3,208 @@
+ import { UploadIcon, ImageIcon, DocumentIcon, ZipIcon, DownloadIcon } from './icons';
+ 
+ interface UploaderProps {
+-  onGenerate: (data: { files: File[]; topic: string }) => void;
+-  isGenerating: boolean;
+-  aspectRatio: '16:9' | '9:16';
+-  onAspectRatioChange: (ratio: '16:9' | '9:16') => void;
+-  imageCount: number | string;
+-  onImageCountChange: (count: number | string) => void;
+-  onDownloadImages: () => void;
+-  onDownloadXAPIPackage: () => void;
+-  isDownloadReady: boolean;
++    onGenerate: (data: { files: File[]; topic: string }) => void;
++    isGenerating: boolean;
++    aspectRatio: '16:9' | '9:16';
++    onAspectRatioChange: (ratio: '16:9' | '9:16') => void;
++    imageCount: number | string;
++    onImageCountChange: (count: number | string) => void;
++    onDownloadImages: () => void;
++    onDownloadXAPIPackage: () => void;
++    isDownloadReady: boolean;
+ }
+ 
+-const Uploader: React.FC<UploaderProps> = ({ 
+-    onGenerate, 
+-    isGenerating, 
+-    aspectRatio, 
+-    onAspectRatioChange, 
++const Uploader: React.FC<UploaderProps> = ({
++    onGenerate,
++    isGenerating,
++    aspectRatio,
++    onAspectRatioChange,
+     imageCount,
+     onImageCountChange,
+-    onDownloadImages, 
+-    onDownloadXAPIPackage, 
+-    isDownloadReady 
++    onDownloadImages,
++    onDownloadXAPIPackage,
++    isDownloadReady
+ }) => {
+-  const [files, setFiles] = useState<File[]>([]);
+-  const [topic, setTopic] = useState('');
+-  const [error, setError] = useState('');
+-  
+-  const fileInputRef = useRef<HTMLInputElement>(null);
+-
+-  const handleContentFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+-    const selectedFiles = event.target.files;
+-    const supportedExtensions = ['.txt', '.md', '.json', '.js', '.ts', '.py', '.html', '.css', '.xml', '.pdf', '.docx', '.pptx'];
+-    
+-    if (selectedFiles) {
+-      const validFiles: File[] = [];
+-      let ignoredCount = 0;
+-
+-      Array.from(selectedFiles).forEach((file: File) => {
+-          const extension = '.' + file.name.split('.').pop()?.toLowerCase();
+-          if (supportedExtensions.includes(extension)) {
+-              validFiles.push(file);
+-          } else {
+-              ignoredCount++;
+-          }
+-      });
+-
+-      setFiles(validFiles);
+-      if (ignoredCount > 0) {
+-          setError(`Ignored ${ignoredCount} unsupported file(s). Please use: ${supportedExtensions.join(', ')}`);
+-      } else {
+-          setError('');
+-      }
+-    }
+-  };
+-
+-  const handleSubmit = (e: React.FormEvent) => {
+-    e.preventDefault();
+-    if (files.length === 0 && !topic.trim()) {
+-      setError("Please provide course content files or enter a topic.");
+-      return;
+-    }
+-    
+-    setError('');
+-    onGenerate({ files, topic });
+-  };
+-  
+-  const triggerFileInput = () => fileInputRef.current?.click();
+-
+-  const fileInputAccept = ".txt,.md,.json,.js,.ts,.py,.html,.css,.xml,.pdf,.docx,.pptx";
+-  const numericImageCount = parseInt(String(imageCount)) || 0;
+-  const extraImages = Math.ceil(numericImageCount * 0.5);
+-  const totalImages = numericImageCount + extraImages;
+-
+-  return (
+-    <form className="bg-white p-6 rounded-xl shadow-lg border border-gray-200 flex flex-col gap-6" onSubmit={handleSubmit}>
+-      <div className="border-b border-gray-200 pb-6">
+-        <label className="block text-xl font-bold text-gray-900 mb-2">
+-          1. Course Context
+-        </label>
+-        <p className="text-gray-500 mb-4 text-sm">Upload context files or describe the course topic directly.</p>
+-        
+-        <div className="mb-4">
+-            <label htmlFor="topic" className="block text-sm font-medium text-gray-700 mb-1">
+-                Topic or Course Description
+-            </label>
+-            <textarea
+-                id="topic"
+-                rows={3}
+-                className="w-full bg-gray-100 border border-gray-300 rounded-md py-2 px-3 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors resize-none"
+-                placeholder="e.g. 'Fire Safety in the Office' or paste a summary here..."
+-                value={topic}
+-                onChange={(e) => setTopic(e.target.value)}
+-                disabled={isGenerating}
+-            />
+-        </div>
+-
+-        <div className="flex gap-2">
+-            <button type="button" onClick={triggerFileInput} disabled={isGenerating} className="w-full flex items-center justify-center gap-2 border border-gray-300 hover:border-indigo-500 text-gray-700 font-bold py-3 px-4 rounded-lg transition-colors cursor-pointer bg-white hover:bg-gray-50">
+-                <UploadIcon className="h-5 w-5" />
+-                Attach Document
+-            </button>
+-        </div>
+-        <input type="file" ref={fileInputRef} className="sr-only" onChange={handleContentFileChange} multiple disabled={isGenerating} accept={fileInputAccept} />
+-
+-        {files.length > 0 && (
+-            <div className="mt-4 max-h-24 overflow-y-auto bg-gray-100 p-2 rounded-md border border-gray-200">
+-                <ul className="text-sm text-gray-600 space-y-1">
+-                    {files.map((file, index) => (
+-                        <li key={index} className="flex items-center gap-2 truncate">
+-                            <DocumentIcon className="h-4 w-4 flex-shrink-0" />
+-                            <span className="truncate">{file.webkitRelativePath || file.name}</span>
+-                        </li>
+-                    ))}
+-                </ul>
++    const [files, setFiles] = useState<File[]>([]);
++    const [topic, setTopic] = useState('');
++    const [error, setError] = useState('');
++
++    const fileInputRef = useRef<HTMLInputElement>(null);
++
++    const handleContentFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
++        const selectedFiles = event.target.files;
++        const supportedExtensions = ['.txt', '.md', '.json', '.js', '.ts', '.py', '.html', '.css', '.xml', '.pdf', '.docx', '.pptx'];
++
++        if (selectedFiles) {
++            const validFiles: File[] = [];
++            let ignoredCount = 0;
++
++            Array.from(selectedFiles).forEach((file: File) => {
++                const extension = '.' + file.name.split('.').pop()?.toLowerCase();
++                if (supportedExtensions.includes(extension)) {
++                    validFiles.push(file);
++                } else {
++                    ignoredCount++;
++                }
++            });
++
++            setFiles(validFiles);
++            if (ignoredCount > 0) {
++                setError(`Ignored ${ignoredCount} unsupported file(s). Please use: ${supportedExtensions.join(', ')}`);
++            } else {
++                setError('');
++            }
++        }
++    };
++
++    const handleSubmit = (e: React.FormEvent) => {
++        e.preventDefault();
++        if (files.length === 0 && !topic.trim()) {
++            setError("Please provide course content files or enter a topic.");
++            return;
++        }
++
++        setError('');
++        onGenerate({ files, topic });
++    };
++
++    const triggerFileInput = () => fileInputRef.current?.click();
++
++    const fileInputAccept = ".txt,.md,.json,.js,.ts,.py,.html,.css,.xml,.pdf,.docx,.pptx";
++    const numericImageCount = parseInt(String(imageCount)) || 0;
++    const extraImages = Math.ceil(numericImageCount * 0.5);
++    const totalImages = numericImageCount + extraImages;
++
++    return (
++        <form className="bg-white p-6 rounded-xl shadow-lg border border-gray-200 flex flex-col gap-6" onSubmit={handleSubmit}>
++            <div className="border-b border-gray-200 pb-6">
++                <label className="block text-xl font-bold text-gray-900 mb-2">
++                    1. Course Context
++                </label>
++                <p className="text-gray-500 mb-4 text-sm">Upload context files or describe the course topic directly.</p>
++
++                <div className="mb-4">
++                    <label htmlFor="topic" className="block text-sm font-medium text-gray-700 mb-1">
++                        Topic or Course Description
++                    </label>
++                    <textarea
++                        id="topic"
++                        rows={3}
++                        className="w-full bg-gray-100 border border-gray-300 rounded-md py-2 px-3 text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors resize-none"
++                        placeholder="e.g. 'Fire Safety in the Office' or paste a summary here..."
++                        value={topic}
++                        onChange={(e) => setTopic(e.target.value)}
++                        disabled={isGenerating}
++                    />
++                </div>
++
++                <div className="flex gap-2">
++                    <button type="button" onClick={triggerFileInput} disabled={isGenerating} className="w-full flex items-center justify-center gap-2 border border-gray-300 hover:border-indigo-500 text-gray-700 font-bold py-3 px-4 rounded-lg transition-colors cursor-pointer bg-white hover:bg-gray-50">
++                        <UploadIcon className="h-5 w-5" />
++                        Attach Document
++                    </button>
++                </div>
++                <input type="file" ref={fileInputRef} className="sr-only" onChange={handleContentFileChange} multiple disabled={isGenerating} accept={fileInputAccept} />
++
++                {files.length > 0 && (
++                    <div className="mt-4 max-h-24 overflow-y-auto bg-gray-100 p-2 rounded-md border border-gray-200">
++                        <ul className="text-sm text-gray-600 space-y-1">
++                            {files.map((file, index) => (
++                                <li key={index} className="flex items-center gap-2 truncate">
++                                    <DocumentIcon className="h-4 w-4 flex-shrink-0" />
++                                    <span className="truncate">{file.webkitRelativePath || file.name}</span>
++                                </li>
++                            ))}
++                        </ul>
++                    </div>
++                )}
+             </div>
+-        )}
+-      </div>
+-      
+-       <div>
+-        <label className="block text-xl font-bold text-gray-900 mb-3">
+-          2. Generation Settings
+-        </label>
+-        
+-        <div className="flex flex-col gap-4">
++
+             <div>
+-                <div className="flex justify-between items-center mb-1">
+-                    <p className="text-gray-500 text-sm">Number of Main Images</p>
+-                    <span className="text-xs text-indigo-600 font-semibold">Total: {totalImages} (incl. backup)</span>
++                <label className="block text-xl font-bold text-gray-900 mb-3">
++                    2. Generation Settings
++                </label>
++
++                <div className="flex flex-col gap-4">
++                    <div>
++                        <div className="flex justify-between items-center mb-1">
++                            <p className="text-gray-500 text-sm">Number of Main Images</p>
++                            <span className="text-xs text-indigo-600 font-semibold">Total: {totalImages} (incl. backup)</span>
++                        </div>
++                        <input
++                            type="number"
++                            max={20}
++                            value={imageCount}
++                            onChange={(e) => onImageCountChange(e.target.value)}
++                            onBlur={(e) => {
++                                const num = parseInt(e.target.value, 10);
++                                if (isNaN(num) || num < 1) {
++                                    onImageCountChange(1);
++                                } else if (num > 20) {
++                                    onImageCountChange(20);
++                                }
++                            }}
++                            className="w-full bg-gray-100 border border-gray-300 rounded-md py-2 px-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors"
++                        />
++                        <p className="text-xs text-gray-500 mt-1">We automatically generate +50% extra images for variety.</p>
++                    </div>
++
++                    <div>
++                        <p className="text-gray-500 text-sm mb-2">Orientation</p>
++                        <div className="flex gap-2 rounded-lg bg-gray-200 p-1">
++                            <button
++                                type="button"
++                                onClick={() => onAspectRatioChange('16:9')}
++                                className={`w-full py-2 rounded-md text-sm font-semibold transition-colors ${aspectRatio === '16:9' ? 'bg-indigo-600 text-white shadow' : 'bg-transparent text-gray-600 hover:bg-gray-300'}`}
++                            >
++                                Landscape (16:9)
++                            </button>
++                            <button
++                                type="button"
++                                onClick={() => onAspectRatioChange('9:16')}
++                                className={`w-full py-2 rounded-md text-sm font-semibold transition-colors ${aspectRatio === '9:16' ? 'bg-indigo-600 text-white shadow' : 'bg-transparent text-gray-600 hover:bg-gray-300'}`}
++                            >
++                                Portrait (9:16)
++                            </button>
++                        </div>
++                    </div>
+                 </div>
+-                <input 
+-                    type="number" 
+-                    max={20} 
+-                    value={imageCount} 
+-                    onChange={(e) => onImageCountChange(e.target.value)}
+-                    onBlur={(e) => {
+-                        const num = parseInt(e.target.value, 10);
+-                        if (isNaN(num) || num < 1) {
+-                            onImageCountChange(1);
+-                        } else if (num > 20) {
+-                            onImageCountChange(20);
+-                        }
+-                    }}
+-                    className="w-full bg-gray-100 border border-gray-300 rounded-md py-2 px-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-colors"
+-                />
+-                <p className="text-xs text-gray-500 mt-1">We automatically generate +50% extra images for variety.</p>
+             </div>
+ 
+-            <div>
+-                <p className="text-gray-500 text-sm mb-2">Orientation</p>
+-                <div className="flex gap-2 rounded-lg bg-gray-200 p-1">
+-                    <button 
+-                        type="button" 
+-                        onClick={() => onAspectRatioChange('16:9')}
+-                        className={`w-full py-2 rounded-md text-sm font-semibold transition-colors ${aspectRatio === '16:9' ? 'bg-indigo-600 text-white shadow' : 'bg-transparent text-gray-600 hover:bg-gray-300'}`}
++            {error && <p className="text-red-600 text-sm bg-red-100 p-3 rounded-md border border-red-200">{error}</p>}
++
++            <div className="flex flex-col gap-3 mt-4">
++                <button
++                    type="submit"
++                    disabled={isGenerating || (files.length === 0 && !topic.trim())}
++                    className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-lg transition-all duration-300 transform hover:scale-105 text-lg"
++                >
++                    <ImageIcon className="h-6 w-6" />
++                    {isGenerating ? 'Generating...' : `Generate ${totalImages} Images`}
++                </button>
++                <div className="grid grid-cols-2 gap-3">
++                    <button
++                        type="button"
++                        onClick={onDownloadImages}
++                        disabled={!isDownloadReady || isGenerating}
++                        className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 text-sm md:text-base"
+                     >
+-                        Landscape (16:9)
++                        <DownloadIcon className="h-5 w-5" />
++                        Download All Images
+                     </button>
+-                    <button 
+-                        type="button" 
+-                        onClick={() => onAspectRatioChange('9:16')}
+-                        className={`w-full py-2 rounded-md text-sm font-semibold transition-colors ${aspectRatio === '9:16' ? 'bg-indigo-600 text-white shadow' : 'bg-transparent text-gray-600 hover:bg-gray-300'}`}
++                    <button
++                        type="button"
++                        onClick={onDownloadXAPIPackage}
++                        disabled={!isDownloadReady || isGenerating}
++                        className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-green-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 text-sm md:text-base"
+                     >
+-                        Portrait (9:16)
++                        <ZipIcon className="h-5 w-5" />
++                        Download xAPI Package
+                     </button>
+                 </div>
+             </div>
+-        </div>
+-      </div>
+-
+-      {error && <p className="text-red-600 text-sm bg-red-100 p-3 rounded-md border border-red-200">{error}</p>}
+-
+-      <div className="flex flex-col gap-3 mt-4">
+-        <button
+-          type="submit"
+-          disabled={isGenerating || (files.length === 0 && !topic.trim())}
+-          className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-lg transition-all duration-300 transform hover:scale-105 text-lg"
+-        >
+-          <ImageIcon className="h-6 w-6" />
+-          {isGenerating ? 'Generating...' : `Generate ${totalImages} Images`}
+-        </button>
+-        <div className="grid grid-cols-2 gap-3">
+-            <button
+-                type="button"
+-                onClick={onDownloadImages}
+-                disabled={!isDownloadReady || isGenerating}
+-                className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 text-sm md:text-base"
+-                >
+-                <DownloadIcon className="h-5 w-5" />
+-                Download All Images
+-            </button>
+-            <button
+-                type="button"
+-                onClick={onDownloadXAPIPackage}
+-                disabled={!isDownloadReady || isGenerating}
+-                className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-green-200 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 text-sm md:text-base"
+-            >
+-                <ZipIcon className="h-5 w-5" />
+-                Download xAPI Package
+-            </button>
+-        </div>
+-      </div>
+-    </form>
+-  );
++        </form>
++    );
+ };
+ 
+-export default Uploader;
+\ No newline at end of file
++export default React.memo(Uploader);
+\ No newline at end of file
+Only in .: .git
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/package.json" ./package.json
+--- "/home/tej/Downloads/chitra backup version/package.json"	2026-02-23 04:55:34.000000000 +0530
++++ ./package.json	2026-02-20 05:10:22.000000000 +0530
+@@ -6,8 +6,7 @@
+   "scripts": {
+     "dev": "vite",
+     "build": "vite build",
+-    "preview": "vite preview",
+-    "lint": "tsc --noEmit"
++    "preview": "vite preview"
+   },
+   "dependencies": {
+     "react": "^19.2.0",
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/services/geminiService.ts" ./services/geminiService.ts
+--- "/home/tej/Downloads/chitra backup version/services/geminiService.ts"	2026-02-23 04:55:34.000000000 +0530
++++ ./services/geminiService.ts	2026-02-20 11:20:27.013084099 +0530
+@@ -1,9 +1,14 @@
+-
+ import { GoogleGenAI } from '@google/genai';
+ 
+ const MAX_RETRIES = 3;
+ const INITIAL_BACKOFF_MS = 1000;
+ 
++let cachedClient: GoogleGenAI | null = null;
++function getClient(): GoogleGenAI {
++  if (!cachedClient) cachedClient = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY || '' });
++  return cachedClient;
++}
++
+ export const generateImage = async (
+   prompt: string,
+   aspectRatio: '16:9' | '9:16',
+@@ -14,13 +19,11 @@
+ 
+   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+     try {
+-      const ai = new GoogleGenAI({ 
+-        apiKey: process.env.API_KEY || process.env.GEMINI_API_KEY || process.env.REACT_APP_GEMINI_API_KEY || "" 
+-      });
+-      
++      const ai = getClient();
++
+       let generationPrompt = prompt;
+       if (contextText) {
+-          generationPrompt = `CONTEXT:\n"""\n${contextText}\n"""\n\nPROMPT:\n${prompt}`;
++        generationPrompt = `CONTEXT:\n"""\n${contextText}\n"""\n\nPROMPT:\n${prompt}`;
+       }
+ 
+       const response = await ai.models.generateContent({
+@@ -34,16 +37,16 @@
+ 
+       const candidate = response.candidates?.[0];
+       const imagePart = candidate?.content?.parts?.find(part => part.inlineData);
+-      
++
+       if (imagePart?.inlineData) {
+         return { base64: imagePart.inlineData.data, prompt: prompt };
+       }
+ 
+       if (!candidate) throw new Error('Model returned no response. Check your API key.');
+       if (candidate.finishReason === 'SAFETY') throw new Error('Safety block occurred.');
+-      
++
+       throw new Error(`Generation failed: ${candidate.finishReason || 'Unknown error'}`);
+-    
++
+     } catch (error: any) {
+       lastError = error;
+       const msg = String(error.message).toLowerCase();
+Only in .: version_differences.patch
+diff -ur '--exclude=node_modules' '--exclude=dist' '--exclude=package-lock.json' '--exclude=.env.local' '--exclude=differences.patch' "/home/tej/Downloads/chitra backup version/vite.config.ts" ./vite.config.ts
+--- "/home/tej/Downloads/chitra backup version/vite.config.ts"	2026-02-23 04:55:34.000000000 +0530
++++ ./vite.config.ts	2026-02-20 05:10:22.000000000 +0530
+@@ -11,10 +11,8 @@
+       },
+       plugins: [react()],
+       define: {
+-        'process.env.API_KEY': JSON.stringify(env.API_KEY || env.GEMINI_API_KEY || ""),
+-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || env.API_KEY || ""),
+-        'process.env.REACT_APP_GEMINI_API_KEY': JSON.stringify(env.REACT_APP_GEMINI_API_KEY || ""),
+-        'process.env.NEXT_PUBLIC_GEMINI_API_KEY': JSON.stringify(env.NEXT_PUBLIC_GEMINI_API_KEY || ""),
++        'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
++        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
+       },
+       resolve: {
+         alias: {

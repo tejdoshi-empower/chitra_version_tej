@@ -1,0 +1,492 @@
+diff -u -x node_modules -x .git /home/tej/Downloads/chitra/App.tsx "/home/tej/Downloads/chitra final version(tej)/App.tsx"
+--- /home/tej/Downloads/chitra/App.tsx	2026-02-04 17:40:50.284384437 +0530
++++ "/home/tej/Downloads/chitra final version(tej)/App.tsx"	2026-02-20 16:34:27.849571638 +0530
+@@ -10,6 +10,7 @@
+ import * as pdfjsLib from 'pdfjs-dist';
+ import * as JSZip from 'jszip';
+ import ImagePreviewModal from './components/ImagePreviewModal';
++import { RefreshIcon } from './components/icons';
+ 
+ // Setup for pdf.js worker
+ pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs`;
+@@ -103,8 +104,6 @@
+ };
+ 
+ const App: React.FC = () => {
+-  const [hasApiKey, setHasApiKey] = useState<boolean | null>(null);
+-  const [apiKeyError, setApiKeyError] = useState(false);
+   const [images, setImages] = useState<GeneratedImage[]>([]);
+   const [courseData, setCourseData] = useState<CourseData | null>(null);
+   const [isLoading, setIsLoading] = useState(false);
+@@ -113,50 +112,16 @@
+   const [imageCount, setImageCount] = useState<number | string>(4);
+   const [lastContext, setLastContext] = useState<{ files: File[]; topic: string; courseData: CourseData; aspectRatio: '16:9' | '9:16'; contextText: string; seed: number; } | null>(null);
+   const [previewImage, setPreviewImage] = useState<{ concept: ImageConcept; image: GeneratedImage } | null>(null);
++  const [selectedImageIds, setSelectedImageIds] = useState<Set<number>>(new Set());
+ 
+   const STRICT_STYLE_SUFFIX = " Professional high-end DSLR photography. Absolute photorealism, cinematic lighting, and 8k resolution. Physically grounded environment: everything in the scene must follow the laws of physics. No impossible objects, no surrealism, no objects popping out of surfaces, no floating items, and no distorted anatomy. The scene must be logically consistent and appear 100% real. ABSOLUTE CRITICAL RULE ON TEXT: Any text in the scene (on screens, signs, posters, or papers) MUST resemble English letterforms but be rendered as COMPLETELY UNREADABLE through HEAVY, REALISTIC BLURRING. The text must be blurred out enough so that not a single word or letter is legible. No hallucinations of garbage text, coherent words, or gibberish; use authentic photographic depth-of-field blur.";
+ 
+-  useEffect(() => {
+-    // 1. Check if an API key is provided via environment variables (Deployment mode)
+-    if (process.env.REACT_APP_GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY || process.env.API_KEY || process.env.GEMINI_API_KEY) {
+-      setHasApiKey(true);
+-      return;
+-    }
+-
+-    // 2. Fallback to AI Studio internal check (Development/Studio mode)
+-    const checkAistudioAndKey = async () => {
+-      if (typeof (window as any).aistudio === 'object' && (window as any).aistudio !== null) {
+-        try {
+-          const selected = await (window as any).aistudio.hasSelectedApiKey();
+-          setHasApiKey(selected);
+-        } catch (e) {
+-          setHasApiKey(false);
+-        }
+-      } else {
+-        // If we aren't in AI Studio and have no Env Var, show the key prompt
+-        setHasApiKey(false);
+-      }
+-    };
+-    checkAistudioAndKey();
+-  }, []);
+ 
+-  const handleSelectKey = async () => {
+-    setApiKeyError(false);
+-    // @ts-ignore
+-    if (typeof window.aistudio === 'object' && window.aistudio !== null && typeof window.aistudio.openSelectKey === 'function') {
+-      try {
+-        // @ts-ignore
+-        await window.aistudio.openSelectKey();
+-        setHasApiKey(true);
+-      } catch (e) {
+-        setError("Failed to open API key selection.");
+-      }
+-    }
+-  };
+ 
+   const analyzeContentAndPlanImages = async (contextText: string, requestedCount: number): Promise<CourseData> => {
+     const ai = new GoogleGenAI({
+-      apiKey: process.env.REACT_APP_GEMINI_API_KEY || process.env.API_KEY
++      // @ts-ignore
++      apiKey: import.meta.env.VITE_GEMINI_API_KEY || ''
+     });
+     const extraImages = Math.ceil(requestedCount * 0.5);
+     const totalImages = requestedCount + extraImages;
+@@ -188,13 +153,13 @@
+       required: ["course_topic", "requested_images", "extra_images", "total_images", "image_set"]
+     };
+ 
+-    const systemInstruction = `You are an expert AI Art Director for high-end instructional materials. Your task is to plan physically grounded, photorealistic images for a 2026 corporate environment. All image concepts must be realistic, logical, and avoid any impossible or surreal elements. Ensure prompts explicitly describe scenes where any English text is heavily blurred and unreadable.`;
++    const systemInstruction = `You are an expert AI Art Director for high-end instructional materials. Your task is to plan physically grounded, photorealistic images. IMPORTANT: Do not restrict the scenes to a corporate or office workspace. The images should feature widely diverse environments (e.g., outdoors, industrial, residential, abstract, nature, retail, etc.) depending entirely on the specific context of each concept. All image concepts must be realistic, logical, and avoid any impossible or surreal elements. Ensure prompts explicitly describe scenes where any text is heavily blurred and unreadable.`;
+ 
+     const prompt = `Analyze content and generate ${totalImages} concepts:\n"""\n${contextText}\n"""`;
+ 
+     try {
+       const response = await ai.models.generateContent({
+-        model: 'gemini-2.0-flash',
++        model: 'gemini-3-pro-preview',
+         contents: prompt,
+         config: {
+           systemInstruction: systemInstruction,
+@@ -220,9 +185,9 @@
+   const handleGenerate = useCallback(async ({ files, topic }: { files: File[], topic: string }) => {
+     setIsLoading(true);
+     setError(null);
+-    setApiKeyError(false);
+     setImages([]);
+     setCourseData(null);
++    setSelectedImageIds(new Set());
+ 
+     try {
+       const fileReadPromises = files.map(readFileContent);
+@@ -250,23 +215,31 @@
+       }));
+       setImages(initialImages);
+ 
+-      for (const concept of generatedCourseData.image_set) {
++      // Generate images in parallel (bounded concurrency to avoid rate limits)
++      const MAX_CONCURRENT_IMAGES = 4;
++      const runOne = async (concept: ImageConcept) => {
+         try {
+           const finalPrompt = `Generate a safe-for-work, physically grounded, photorealistic image: ${concept.prompt_used}. ${STRICT_STYLE_SUFFIX}`;
+           const result = await generateImage(finalPrompt, aspectRatio, contextText, sessionSeed);
+           setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
+         } catch (imageError: any) {
+           const errMsg = imageError.message || '';
+-          if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) {
+-            throw imageError;
+-          }
++          if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) throw imageError;
+           setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg } : img));
+         }
+-      }
++      };
++      const queue = [...generatedCourseData.image_set];
++      const workers = Array(Math.min(MAX_CONCURRENT_IMAGES, queue.length)).fill(null).map(async () => {
++        while (queue.length > 0) {
++          const concept = queue.shift();
++          if (concept) await runOne(concept);
++        }
++      });
++      await Promise.all(workers);
+ 
+     } catch (err: any) {
+-      console.error(err);
+-      setError(err.message || 'An unknown error occurred');
++      const errMsg = err.message || '';
++      setError(errMsg);
+       setImages([]);
+     } finally {
+       setIsLoading(false);
+@@ -286,16 +259,68 @@
+       setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
+     } catch (err: any) {
+       const errMsg = err.message || '';
+-      if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) {
+-        setHasApiKey(false);
+-        setApiKeyError(true);
+-      } else {
+-        setError(errMsg);
+-      }
++      setError(errMsg);
+       setImages(prev => prev.map(img => img.conceptId === conceptId ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
+     }
+   }, [lastContext, STRICT_STYLE_SUFFIX]);
+ 
++  const handleRegenerateSelected = useCallback(async () => {
++    if (!lastContext || selectedImageIds.size === 0) return;
++    const { courseData, aspectRatio: savedAspectRatio, contextText, seed } = lastContext;
++
++    // Filter concepts that are actually selected
++    const conceptsToRegen = courseData.image_set.filter(c => selectedImageIds.has(c.id));
++    if (conceptsToRegen.length === 0) return;
++
++    // Mark them all as loading
++    setImages(prev => prev.map(img => selectedImageIds.has(img.conceptId) ? { ...img, isLoading: true, error: undefined } : img));
++
++    // Deselect them after clicking regenerate
++    setSelectedImageIds(new Set());
++
++    // Generate them in parallel (using the same queue logic as initial generation, but strictly for the selected ones)
++    const MAX_CONCURRENT_IMAGES = 4;
++    const runOne = async (concept: ImageConcept) => {
++      try {
++        const finalPrompt = `Generate a safe-for-work, physically grounded, photorealistic image: ${concept.prompt_used}. ${STRICT_STYLE_SUFFIX}`;
++        const result = await generateImage(finalPrompt, savedAspectRatio, contextText, seed);
++        setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, imageUrl: result.base64, promptUsed: result.prompt, isLoading: false } : img));
++      } catch (imageError: any) {
++        const errMsg = imageError.message || '';
++        if (errMsg.includes('QUOTA_EXCEEDED') || errMsg.includes('PERMISSION_DENIED')) {
++          setError(errMsg);
++          setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
++        } else {
++          setImages(prev => prev.map(img => img.conceptId === concept.id ? { ...img, isLoading: false, imageUrl: 'ERROR', error: errMsg.replace(/QUOTA_EXCEEDED: |PERMISSION_DENIED: /, '') } : img));
++        }
++      }
++    };
++
++    const queue = [...conceptsToRegen];
++    const workers = Array(Math.min(MAX_CONCURRENT_IMAGES, queue.length)).fill(null).map(async () => {
++      while (queue.length > 0) {
++        const concept = queue.shift();
++        if (concept) await runOne(concept);
++      }
++    });
++
++    try {
++      await Promise.all(workers);
++    } catch (err: any) {
++      setError(err.message || 'Batch generation failed.');
++    }
++
++  }, [lastContext, selectedImageIds, STRICT_STYLE_SUFFIX]);
++
++  const toggleImageSelection = useCallback((conceptId: number) => {
++    setSelectedImageIds(prev => {
++      const newSet = new Set(prev);
++      if (newSet.has(conceptId)) newSet.delete(conceptId);
++      else newSet.add(conceptId);
++      return newSet;
++    });
++  }, []);
++
+   const handleOpenPreview = useCallback((conceptId: number) => {
+     if (!courseData) return;
+     const concept = courseData.image_set.find(c => c.id === conceptId);
+@@ -345,30 +370,6 @@
+ 
+   const isDownloadReady = !isLoading && !!courseData && images.length > 0 && images.every(img => !img.isLoading && img.imageUrl !== 'ERROR');
+ 
+-  if (hasApiKey === false) {
+-    return (
+-      <div className="min-h-screen bg-indigo-50 flex items-center justify-center p-6">
+-        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center">
+-          <div className="bg-indigo-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6">
+-            <ImageIcon className="h-8 w-8 text-indigo-600" />
+-          </div>
+-          <h1 className="text-2xl font-bold text-gray-900 mb-4">API Key Required</h1>
+-          {apiKeyError && (
+-            <div className="bg-red-100 border border-red-300 text-red-800 text-sm p-4 rounded-lg mb-6 text-left">
+-              <p className="font-bold mb-1">Quota or Permission Error</p>
+-              <p>The selected API key has exceeded its usage quota or lacks permission. Please select a valid key from a paid GCP project with enabled billing.</p>
+-            </div>
+-          )}
+-          <p className="text-gray-600 mb-8">To generate high-quality images with CHITRA, you must select an API key from a paid GCP project.</p>
+-          <div className="space-y-4">
+-            <button onClick={handleSelectKey} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-xl transition-all shadow-lg">Select API Key</button>
+-            <a href="https://ai.google.dev/gemini-api/docs/billing" target="_blank" rel="noopener noreferrer" className="block text-indigo-600 font-medium hover:underline text-sm">Learn about billing & setup</a>
+-          </div>
+-        </div>
+-      </div>
+-    );
+-  }
+-
+   return (
+     <div className="min-h-screen bg-gray-50 text-gray-800 font-sans">
+       <main className="container mx-auto p-4 sm:p-8">
+@@ -394,9 +395,27 @@
+             />
+           </div>
+           <div className="lg:col-span-8">
++            {selectedImageIds.size > 0 && (
++              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 mb-6 flex justify-between items-center shadow-sm">
++                <p className="text-indigo-800 font-semibold">
++                  <span className="bg-indigo-600 text-white rounded-full w-6 h-6 inline-flex items-center justify-center text-xs mr-2">{selectedImageIds.size}</span>
++                  Images Selected
++                </p>
++                <button
++                  onClick={handleRegenerateSelected}
++                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-semibold shadow-sm transition flex items-center gap-2 text-sm"
++                >
++                  <RefreshIcon className="h-4 w-4" />
++                  Regenerate Selected
++                </button>
++              </div>
++            )}
+             <ImageGrid
+               courseData={courseData}
+               images={images}
++              isLoading={isLoading}
++              selectedImageIds={selectedImageIds}
++              onToggleSelection={toggleImageSelection}
+               onRegenerate={handleRegenerate}
+               onOpenPreview={handleOpenPreview}
+             />
+Common subdirectories: /home/tej/Downloads/chitra/components and /home/tej/Downloads/chitra final version(tej)/components
+Only in /home/tej/Downloads/chitra final version(tej): differences.patch
+diff -u -x node_modules -x .git /home/tej/Downloads/chitra/.env.local "/home/tej/Downloads/chitra final version(tej)/.env.local"
+--- /home/tej/Downloads/chitra/.env.local	2026-02-04 17:31:44.932838548 +0530
++++ "/home/tej/Downloads/chitra final version(tej)/.env.local"	2026-02-20 14:33:57.800554221 +0530
+@@ -1 +1 @@
+-GEMINI_API_KEY=AIzaSyDE2DiycWMTkTOwBkOJAlPmF4_cmnSShkU
++VITE_GEMINI_API_KEY=AIzaSyDzhegmms6GEXVxW0t-NUs1AD5lE_y2yIM
+\ No newline at end of file
+diff -u -x node_modules -x .git /home/tej/Downloads/chitra/package-lock.json "/home/tej/Downloads/chitra final version(tej)/package-lock.json"
+--- /home/tej/Downloads/chitra/package-lock.json	2026-02-04 17:39:27.918843185 +0530
++++ "/home/tej/Downloads/chitra final version(tej)/package-lock.json"	2026-02-20 10:43:07.858308826 +0530
+@@ -79,9 +79,9 @@
+       }
+     },
+     "node_modules/@babel/generator": {
+-      "version": "7.29.0",
+-      "resolved": "https://registry.npmjs.org/@babel/generator/-/generator-7.29.0.tgz",
+-      "integrity": "sha512-vSH118/wwM/pLR38g/Sgk05sNtro6TlTJKuiMXDaZqPUfjTFcudpCOt00IhOfj+1BFAX+UFAlzCU+6WXr3GLFQ==",
++      "version": "7.29.1",
++      "resolved": "https://registry.npmjs.org/@babel/generator/-/generator-7.29.1.tgz",
++      "integrity": "sha512-qsaF+9Qcm2Qv8SRIMMscAvG4O3lJ0F1GuMo5HR/Bp02LopNgnZBC/EkbevHFeGs4ls/oPz9v+Bsmzbkbe+0dUw==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+@@ -747,12 +747,13 @@
+       }
+     },
+     "node_modules/@google/genai": {
+-      "version": "1.39.0",
+-      "resolved": "https://registry.npmjs.org/@google/genai/-/genai-1.39.0.tgz",
+-      "integrity": "sha512-Vz7AQsOdBeiIcxmXIQNy/hzDvyAOE1lSpWA10itUQza7h3aQFF6QSGaQ7o1GYsjMD3XslK4Ee/Ol0eLhRXb7gA==",
++      "version": "1.42.0",
++      "resolved": "https://registry.npmjs.org/@google/genai/-/genai-1.42.0.tgz",
++      "integrity": "sha512-+3nlMTcrQufbQ8IumGkOphxD5Pd5kKyJOzLcnY0/1IuE8upJk5aLmoexZ2BJhBp1zAjRJMEB4a2CJwKI9e2EYw==",
+       "license": "Apache-2.0",
+       "dependencies": {
+         "google-auth-library": "^10.3.0",
++        "p-retry": "^4.6.2",
+         "protobufjs": "^7.5.4",
+         "ws": "^8.18.0"
+       },
+@@ -1018,9 +1019,9 @@
+       }
+     },
+     "node_modules/@mapbox/node-pre-gyp/node_modules/semver": {
+-      "version": "7.7.3",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.7.3.tgz",
+-      "integrity": "sha512-SdsKMrI9TdgjdweUSR9MweHA4EJ8YxHn8DFaDisvhVlUOe4BF1tLD7GAj0lIqWVl+dPb/rExr0Btby5loQm20Q==",
++      "version": "7.7.4",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.7.4.tgz",
++      "integrity": "sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==",
+       "license": "ISC",
+       "optional": true,
+       "bin": {
+@@ -1105,9 +1106,9 @@
+       "license": "BSD-3-Clause"
+     },
+     "node_modules/@rolldown/pluginutils": {
+-      "version": "1.0.0-rc.2",
+-      "resolved": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.0.0-rc.2.tgz",
+-      "integrity": "sha512-izyXV/v+cHiRfozX62W9htOAvwMo4/bXKDrQ+vom1L1qRuexPock/7VZDAhnpHCLNejd3NJ6hiab+tO0D44Rgw==",
++      "version": "1.0.0-rc.3",
++      "resolved": "https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.0.0-rc.3.tgz",
++      "integrity": "sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==",
+       "dev": true,
+       "license": "MIT"
+     },
+@@ -1514,25 +1515,31 @@
+       "license": "MIT"
+     },
+     "node_modules/@types/node": {
+-      "version": "22.19.8",
+-      "resolved": "https://registry.npmjs.org/@types/node/-/node-22.19.8.tgz",
+-      "integrity": "sha512-ebO/Yl+EAvVe8DnMfi+iaAyIqYdK0q/q0y0rw82INWEKJOBe6b/P3YWE8NW7oOlF/nXFNrHwhARrN/hdgDkraA==",
++      "version": "22.19.11",
++      "resolved": "https://registry.npmjs.org/@types/node/-/node-22.19.11.tgz",
++      "integrity": "sha512-BH7YwL6rA93ReqeQS1c4bsPpcfOmJasG+Fkr6Y59q83f9M1WcBRHR2vM+P9eOisYRcN3ujQoiZY8uk5W+1WL8w==",
+       "license": "MIT",
+       "dependencies": {
+         "undici-types": "~6.21.0"
+       }
+     },
++    "node_modules/@types/retry": {
++      "version": "0.12.0",
++      "resolved": "https://registry.npmjs.org/@types/retry/-/retry-0.12.0.tgz",
++      "integrity": "sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA==",
++      "license": "MIT"
++    },
+     "node_modules/@vitejs/plugin-react": {
+-      "version": "5.1.3",
+-      "resolved": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-5.1.3.tgz",
+-      "integrity": "sha512-NVUnA6gQCl8jfoYqKqQU5Clv0aPw14KkZYCsX6T9Lfu9slI0LOU10OTwFHS/WmptsMMpshNd/1tuWsHQ2Uk+cg==",
++      "version": "5.1.4",
++      "resolved": "https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-5.1.4.tgz",
++      "integrity": "sha512-VIcFLdRi/VYRU8OL/puL7QXMYafHmqOnwTZY50U1JPlCNj30PxCMx65c494b1K9be9hX83KVt0+gTEwTWLqToA==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "@babel/core": "^7.29.0",
+         "@babel/plugin-transform-react-jsx-self": "^7.27.1",
+         "@babel/plugin-transform-react-jsx-source": "^7.27.1",
+-        "@rolldown/pluginutils": "1.0.0-rc.2",
++        "@rolldown/pluginutils": "1.0.0-rc.3",
+         "@types/babel__core": "^7.20.5",
+         "react-refresh": "^0.18.0"
+       },
+@@ -1662,13 +1669,16 @@
+       "license": "MIT"
+     },
+     "node_modules/baseline-browser-mapping": {
+-      "version": "2.9.19",
+-      "resolved": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.9.19.tgz",
+-      "integrity": "sha512-ipDqC8FrAl/76p2SSWKSI+H9tFwm7vYqXQrItCuiVPt26Km0jS+NzSsBWAaBusvSbQcfJG+JitdMm+wZAgTYqg==",
++      "version": "2.10.0",
++      "resolved": "https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.10.0.tgz",
++      "integrity": "sha512-lIyg0szRfYbiy67j9KN8IyeD7q7hcmqnJ1ddWmNt19ItGpNN64mnllmxUNFIOdOm6by97jlL6wfpTTJrmnjWAA==",
+       "dev": true,
+       "license": "Apache-2.0",
+       "bin": {
+-        "baseline-browser-mapping": "dist/cli.js"
++        "baseline-browser-mapping": "dist/cli.cjs"
++      },
++      "engines": {
++        "node": ">=6.0.0"
+       }
+     },
+     "node_modules/bignumber.js": {
+@@ -1736,9 +1746,9 @@
+       "license": "BSD-3-Clause"
+     },
+     "node_modules/caniuse-lite": {
+-      "version": "1.0.30001767",
+-      "resolved": "https://registry.npmjs.org/caniuse-lite/-/caniuse-lite-1.0.30001767.tgz",
+-      "integrity": "sha512-34+zUAMhSH+r+9eKmYG+k2Rpt8XttfE4yXAjoZvkAPs15xcYQhyBYdalJ65BzivAvGRMViEjy6oKr/S91loekQ==",
++      "version": "1.0.30001770",
++      "resolved": "https://registry.npmjs.org/caniuse-lite/-/caniuse-lite-1.0.30001770.tgz",
++      "integrity": "sha512-x/2CLQ1jHENRbHg5PSId2sXq1CIO1CISvwWAj027ltMVG2UNgW+w9oH2+HzgEIRFembL8bUlXtfbBHR1fCg2xw==",
+       "dev": true,
+       "funding": [
+         {
+@@ -2526,10 +2536,10 @@
+       }
+     },
+     "node_modules/minipass": {
+-      "version": "7.1.2",
+-      "resolved": "https://registry.npmjs.org/minipass/-/minipass-7.1.2.tgz",
+-      "integrity": "sha512-qOOzS1cBTWYF4BH8fVePDBOO9iptMnGUEZwNc/cMWnTV2nVLZ7VoNWEPHkYczZA0pdoA7dl6e7FL659nX9S2aw==",
+-      "license": "ISC",
++      "version": "7.1.3",
++      "resolved": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
++      "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
++      "license": "BlueOak-1.0.0",
+       "engines": {
+         "node": ">=16 || 14 >=14.17"
+       }
+@@ -2714,6 +2724,19 @@
+       "integrity": "sha512-pkEqbDyl8ou5cpq+VsnQbe/WlEy5qS7xPzMS1U55OCG9KPvwFD46zDbxQIj3egJSFc3D+XhYOPUzz49zQAVy7A==",
+       "license": "BSD-2-Clause"
+     },
++    "node_modules/p-retry": {
++      "version": "4.6.2",
++      "resolved": "https://registry.npmjs.org/p-retry/-/p-retry-4.6.2.tgz",
++      "integrity": "sha512-312Id396EbJdvRONlngUx0NydfrIQ5lsYu0znKVUzVvArzEIt08V1qhtyESbGVd1FGX7UKtiFp5uwKZdM8wIuQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@types/retry": "0.12.0",
++        "retry": "^0.13.1"
++      },
++      "engines": {
++        "node": ">=8"
++      }
++    },
+     "node_modules/package-json-from-dist": {
+       "version": "1.0.1",
+       "resolved": "https://registry.npmjs.org/package-json-from-dist/-/package-json-from-dist-1.0.1.tgz",
+@@ -2920,6 +2943,15 @@
+       "integrity": "sha512-Gd2UZBJDkXlY7GbJxfsE8/nvKkUEU1G38c1siN6QP6a9PT9MmHB8GnpscSmMJSoF8LOIrt8ud/wPtojys4G6+g==",
+       "license": "MIT"
+     },
++    "node_modules/retry": {
++      "version": "0.13.1",
++      "resolved": "https://registry.npmjs.org/retry/-/retry-0.13.1.tgz",
++      "integrity": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 4"
++      }
++    },
+     "node_modules/rimraf": {
+       "version": "5.0.10",
+       "resolved": "https://registry.npmjs.org/rimraf/-/rimraf-5.0.10.tgz",
+@@ -3250,9 +3282,9 @@
+       }
+     },
+     "node_modules/underscore": {
+-      "version": "1.13.7",
+-      "resolved": "https://registry.npmjs.org/underscore/-/underscore-1.13.7.tgz",
+-      "integrity": "sha512-GMXzWtsc57XAtguZgaQViUOzs0KTkk8ojr3/xAxXLITqf/3EMwxC0inyETfDFjH/Krbhuep0HNbbjI9i/q3F3g==",
++      "version": "1.13.8",
++      "resolved": "https://registry.npmjs.org/underscore/-/underscore-1.13.8.tgz",
++      "integrity": "sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ==",
+       "license": "MIT"
+     },
+     "node_modules/undici-types": {
+diff -u -x node_modules -x .git /home/tej/Downloads/chitra/README.md "/home/tej/Downloads/chitra final version(tej)/README.md"
+--- /home/tej/Downloads/chitra/README.md	2026-02-04 11:58:18.000000000 +0530
++++ "/home/tej/Downloads/chitra final version(tej)/README.md"	2026-02-20 05:10:22.000000000 +0530
+@@ -6,7 +6,7 @@
+ 
+ This contains everything you need to run your app locally.
+ 
+-View your app in AI Studio: https://ai.studio/apps/drive/1Y4Zk9GZkQc1peS9MMRtpBmVgPPJraOvO
++View your app in AI Studio: https://ai.studio/apps/af64ea35-cf80-4539-a6cb-e4c231520743
+ 
+ ## Run Locally
+ 
+Common subdirectories: /home/tej/Downloads/chitra/services and /home/tej/Downloads/chitra final version(tej)/services
